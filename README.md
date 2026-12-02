@@ -1,98 +1,86 @@
 # md2html
 
-把 Markdown 转成**单文件 HTML**：CSS 与图表全部内联，零外部依赖，双击即可读，`Ctrl+P` 可打印或另存 PDF。
+AI 花五分钟写了 2000 字的方案，发到群里，同事回一句"能不能发个 PDF"。
 
-为「写给非技术读者的长文」而做：报告、方案对比、操作指引、评审记录、演示稿。
+问题不在内容，在于 `.md` 这东西除了自己没人愿意点开。所以我把"转成能直接发出去的文件"这一步做成了命令：一条命令出个 HTML，样式内联、图内联，双击就能读，打印也能打，发给别人就是一个文件，不用教对方装什么。
 
-## 特性
+## 出来长什么样
 
-| | |
-|---|---|
-| **单文件** | 一个 `.html` 带走，邮件、U 盘、飞机上都能打开 |
-| **Mermaid** | 写 ` ```mermaid ` 块即出图；gzip 内联（约 1.3 MB），深浅双套，打印强制浅色 |
-| **5 种版式** | `doc` / `guide` / `report` / `compare` / `deck` |
-| **目录** | 宽屏侧栏悬浮（≥1400px）；窄屏抽屉（≤900px 右下角按钮） |
-| **打印友好** | A4 分页控制、标题不落单、表格与代码块不跨页、颜色保真 |
-| **中文排版** | 保留中文锚点、CJK 字体栈、中英混排字距 |
-| **细节** | 滚动进度条、代码复制按钮、图片灯箱、GitHub Alert、脚注、表格横向滚动 |
-| **可追溯** | 页脚带版本号与构建指纹，改代码指纹自动变 |
+仓库里 `examples/demo.md` 是一份完整的迁移方案，生成一下就能看到效果：
 
-## 依赖
+```sh
+md2html examples/demo.md --type report --meta "架构组 · 2026-12 · v1.0"
+```
+
+里面有流程图、时序图、状态机、类图、对比表格、代码块和提示框——一份方案文档通常需要的都在。
+
+## 装
+
+要 python3，加两个库：
 
 ```sh
 python3 -m pip install markdown pygments
 ```
 
-纯 Python，无网络、无 Node、无外部资源。
-
-Mermaid 渲染需要一个静态资产（约 3.4 MB），**不随仓库分发**，按下面一步下载。
-
-## 安装
+然后：
 
 ```sh
-git clone <this-repo> md2html
+git clone https://github.com/scyrte/md2html
 cd md2html
-
-# 1. 安装命令与主题
 bash install.sh
+```
 
-# 2. 下载 mermaid 资产（只需一次）
+**mermaid 那 3 MB 我没放进仓库。** Git 存这种压缩产物不合适，以后每升一个版本历史里就多背 3 MB。第一次用的时候自己下一下：
+
+```sh
 mkdir -p ~/.config/md2html
 curl -L https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js \
   -o ~/.config/md2html/mermaid.min.js
 ```
 
-`install.sh` 会把命令装到 `~/.local/bin/md2html`，主题放到 `~/.config/md2html/themes/`。
+不下也能用，就是图的位置显示成代码块。
 
-## 用法
+## 用
 
 ```sh
-md2html 报告.md                          # 生成 报告.html
-md2html 报告.md --type report --meta "作者 · 日期 · 版本"
-md2html 报告.md -o docs/报告.html
+md2html 报告.md                                    # 生成 报告.html
+md2html 报告.md --type report --meta "作者 · 日期"   # 加个头
+md2html 报告.md --toc top                         # 目录放正文顶上
 ```
 
-| 选项 | 说明 |
-|---|---|
-| `--type` | `doc` / `guide` / `report` / `compare` / `deck` |
-| `--meta` | 标题下的元信息行 |
-| `--toc` | `side`（侧栏，默认）/ `top`（正文顶部） |
-| `--theme` | `github`（默认）/ `custom`（轻量样式） |
-| `--mermaid` | `inline`（默认，约 1.3 MB）/ `raw`（3.5 MB 原文内联）/ `off`（当普通代码块） |
-| `--title` / `--kicker` | 覆盖标题 / 眉题 |
+类型有五种，按文档性质挑：`doc`、`guide`（操作步骤）、`report`（报告 / 评审）、`compare`（方案对比）、`deck`（演示）。默认 `doc`。
 
-### Mermaid 写法建议
+其他参数 `md2html --help` 都有，没几行。
 
-状态图用英文 id + 中文标签，避免中文状态名导致布局挤压：
+## 关于图
 
+在 md 里正常写图就行：
+
+````markdown
 ```mermaid
-stateDiagram-v2
-  state "未装" as NotInstalled
-  state "已装" as Installed
-  NotInstalled --> Installed: 下发资产
+flowchart LR
+  A[上传] --> B[校验] --> C[入库]
 ```
+````
 
-单图渲染失败只在页面内提示并保留源码，不影响整份文档。
+生成时这些块会被抽出来，图在浏览器打开的那一刻渲染。深浅色各渲一套，跟着系统主题切；**打印时强制用浅色那套**，不然黑底白线的图打到纸上就是一团墨。
 
-## 演示
+写错了也不至于让整份文档报废——那张图的位置会留下源码和错误原因，其他部分照常。
 
-```sh
-md2html examples/demo.md --type report
-```
+状态图建议用英文 id 配中文标签（`state "已装" as Installed`）。中文直接当状态名，mermaid 的布局会挤成一团，我踩过。
 
-`examples/demo.md` 含 6 张图（流程图、时序图、状态图、类图）、Alert、表格与代码块。
+## 打印
 
-## 第三方组件
+`Ctrl+P`，另存 PDF。版式是按 A4 调过的：标题不会被挤到页底，表格和代码块不会从中间断开，代码高亮在纸上也保得住颜色。
 
-本工具会把以下 MIT 组件内联进生成的 HTML，产物 `<!-- -->` 注释中保留署名：
+宽图会整体缩到页宽，字会变小——矢量的固有行为，不是 bug。
 
-| 组件 | 许可 | 来源 |
-|---|---|---|
-| mermaid | MIT | https://github.com/mermaid-js/mermaid |
-| github-markdown-css | MIT | https://github.com/sindresorhus/github-markdown-css |
+## 谢谢
 
-运行时不分发 Python 依赖（`markdown` BSD-3-Clause、`pygments` BSD-2-Clause），由使用者自行安装。
+图是 [mermaid](https://github.com/mermaid-js/mermaid)，样式是 [github-markdown-css](https://github.com/sindresorhus/github-markdown-css)，解析和代码高亮分别是 [Python-Markdown](https://github.com/Python-Markdown/markdown) 和 [Pygments](https://pygments.org/)。都是 MIT / BSD，产物里保留了署名。
 
-## License
+滚动进度条和窄屏下的目录抽屉，灵感来自 [haidang1810 的 md2html](https://github.com/haidang1810/md2html)，代码是自己写的。
 
-MIT
+## 协议
+
+MIT。
