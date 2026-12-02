@@ -12,7 +12,7 @@ python3 -c "import markdown, pygments" 2>/dev/null || \
   echo "警告：缺 python 依赖，请先运行：python3 -m pip install markdown pygments"
 
 mkdir -p "$BIN" "$CFG/themes"
-install -m 755 "$SRC/md2html.py" "$BIN/md2html"
+ln -sf "$SRC/md2html.py" "$BIN/md2html"
 cp -f "$SRC"/themes/*.css "$CFG/themes/"
 
 echo "已安装 md2html ${VERSION} -> ${BIN}/md2html"
