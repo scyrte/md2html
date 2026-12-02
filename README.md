@@ -85,4 +85,4 @@ flowchart LR
 
 ## 协议
 
-MIT。如果这工具帮到你，可以[请我喝咖啡](https://ifdian.net/a/sunbeach)。
+MIT。
