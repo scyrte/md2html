@@ -1,129 +1,145 @@
-# md2html 加装 Mermaid —— 效果验证
-
-## 先说结论
+# 图片服务迁移方案
 
 > [!IMPORTANT]
-> 加了 Mermaid 之后，流程图、时序图、状态图可以直接写在 `.md` 里，`md2html` 输出一份自带图表的 HTML。**A4 版式、目录、元数据、代码高亮全部保留**，md 仍然是唯一版本源。
+> 把图片从自建存储迁到对象存储 + 图片处理服务，分三批灰度，全程可回滚。迁移期间业务无感知，单张图片最大延迟增加 80 ms。
 
-## 零、对照实验：最简流程图
+## 一、背景与目标
 
-```mermaid
-flowchart LR
-  A[开始] --> B[结束]
-```
+现有图片服务跑在三台自建机器上，磁盘使用率已到 78%，且只支持缩略图一种尺寸。业务侧近半年新增了水印、格式转换、智能裁剪三个需求，自建方案每个都要单独开发。
 
-> [!TIP]
-> 这张是全文档最简单的流程图。如果它显示为图，说明 flowchart 可用，问题出在复杂图的具体写法；如果它也是源码块或报错，说明 flowchart 在这个环境里整体不可用。
+| 维度 | 现状 | 迁移后 |
+|---|---|---|
+| 存储成本 | ¥4,200 / 月 | ¥1,800 / 月（按量） |
+| 单机容量 | 3 × 2 TB，已用 78% | 无上限 |
+| 处理能力 | 仅缩略图 | 缩放 / 水印 / 转码 / 裁剪 |
+| 扩容耗时 | 采购 + 上架，约 3 天 | 分钟级 |
+| 回滚方式 | 无 | 切回旧域名即可 |
 
-## 一、这套流程现在长什么样
+## 二、总体架构
 
 ```mermaid
 flowchart TD
-  A[写 doc.md] --> B{含 mermaid 块?}
-  B -->|有| C[md2html 抽出块并预渲染 SVG]
-  B -->|无| D[按原路径输出 39 KB]
-  C --> E[单文件 HTML]
-  E --> F[浏览器打开即读]
-  E --> G[Ctrl+P 存 PDF]
-  E --> H[邮件转发给他人]
+  U[客户端] --> CDN[CDN 边缘节点]
+  CDN -->|缓存命中| U
+  CDN -->|未命中| OSS[(对象存储)]
+  OSS --> P[图片处理服务]
+  P -->|处理结果回写| OSS
+  P --> M[元数据服务]
+  M --> DB[(业务数据库)]
 ```
 
-关键点：图在**生成时**就变成 SVG 写进 HTML，不依赖打开时的 JavaScript，也不依赖网络。
+关键决策：**处理结果回写对象存储**，而不是每次请求实时处理。这样命中率高的尺寸只算一次，成本可控。
 
-## 二、时序图：一次转换发生了什么
+## 三、迁移流程
 
 ```mermaid
 sequenceDiagram
   autonumber
-  participant U as 你
-  participant M as md2html
-  participant X as mermaid 渲染器
-  U->>M: md2html 报告.md --type report
-  M->>M: 正则抽出 ```mermaid 块
-  M->>X: 逐块渲染成 SVG
-  X-->>M: 返回矢量图
-  M->>M: 回填进正文 + 注入 A4 打印样式
-  M-->>U: 报告.html（自包含）
-  U->>U: 打开 / 打印 / 转发
+  participant Ops as 运维
+  participant Job as 迁移任务
+  participant Old as 旧存储
+  participant OSS as 对象存储
+  participant Biz as 业务服务
+
+  Ops->>Job: 触发批次（按目录）
+  Job->>Old: 列举待迁移文件
+  loop 每批 500 个
+    Job->>Old: 读取原图
+    Job->>OSS: 写入 + 校验 MD5
+    OSS-->>Job: 确认
+    Job->>Biz: 更新图片 URL 映射
+  end
+  Job-->>Ops: 批次报告
+  Ops->>Biz: 切换读流量比例
 ```
 
-## 三、状态图：补丁本身只有三个状态
+## 四、迁移任务状态机
 
 ```mermaid
 stateDiagram-v2
-  state "未装" as NotInstalled
-  state "已装" as Installed
-  state "旁路" as Bypass
-  [*] --> NotInstalled
-  NotInstalled --> Installed: 下发资产
-  Installed --> Bypass: 加开关
-  Bypass --> Installed: 去开关
-  Installed --> [*]: uninstall
+  state "待处理" as Pending
+  state "迁移中" as Running
+  state "已校验" as Verified
+  state "已切换" as Switched
+  state "已回滚" as RolledBack
+  [*] --> Pending
+  Pending --> Running: 分配批次
+  Running --> Verified: 校验通过
+  Running --> RolledBack: 校验失败
+  Verified --> Switched: 读流量切换
+  RolledBack --> Pending: 重试
+  Switched --> [*]
 ```
 
-## 四、类图：改动落在哪里
+## 五、数据模型
 
 ```mermaid
 classDiagram
-  class build {
-    +md_text
-    +theme
-    +doc_type
-    +extractMermaid()
-    +renderSvg()
+  class Image {
+    +id
+    +originalUrl
+    +sha256
+    +size
+    +uploadedAt
   }
-  class extractMermaid {
-    +MERMAID_BLOCK_RE
-    +返回 blocks
+  class Variant {
+    +id
+    +imageId
+    +spec
+    +url
+    +generatedAt
   }
-  class SvgRenderer {
-    +浏览器端渲染
-    +深浅两套
+  class MigrationTask {
+    +id
+    +batch
+    +state
+    +attempts
   }
-  build --> extractMermaid
-  build --> SvgRenderer
+  Image "1" --> "*" Variant : 生成
+  MigrationTask "*" --> "*" Image : 处理
 ```
 
-## 五、实测数据
+一个原图对应多个衍生规格，`spec` 形如 `w_800,h_800,q_85`。迁移任务与图片是多对多：同一张图可能因重试被多个批次处理。
 
-| 项目 | 原件 | 加装后 |
-|---|---|---|
-| 脚本 | 793 行 | 869 行 |
-| 依赖 | python3 + markdown + pygments | 不变 |
-| 转换耗时 | 0.26 s | 见下表 |
-| 无图文档 | 39 KB | 39 KB |
-| 含图文档 | — | 见下 |
-
-详见正文末尾的实测表格（本页数据由脚本真实跑出）。
-
-## 六、宽图在 A4 上的真实表现
+## 六、全链路
 
 ```mermaid
 flowchart LR
-  A[入口] --> B[解析] --> C[抽取] --> D[渲染] --> E[回填] --> F[打印] --> G[归档] --> H[分发] --> I[长期留存]
+  A[上传] --> B[校验] --> C[入对象存储] --> D[生成变体] --> E[CDN 预热] --> F[更新映射] --> G[灰度切流] --> H[全量切换] --> I[旧存储下线]
 ```
 
-这张是故意画宽的：A4 打印时 SVG 会整体缩到页宽，字会变小——这是矢量图的固有行为，不是缺陷。
+这条链路的每个环节都有独立的重试与超时。注意这张图较宽，A4 打印时会整体缩放到页宽——矢量图的正常行为。
 
-## 七、代码块不受影响
-
-```python
-def extract_mermaid(text: str) -> tuple[str, list[str]]:
-    """把 ```mermaid 块抽成占位符，避开 codehilite。"""
-    blocks: list[str] = []
-    def repl(m):
-        blocks.append(m.group(1).rstrip("\n"))
-        return f"\n<!--MERMAID-BLOCK-{len(blocks) - 1}-->\n"
-    return MERMAID_BLOCK_RE.sub(repl, text), blocks
-```
-
-## 八、你需要判断的三件事
-
-> [!NOTE]
->
-> 1. 图的样子够不够用（风格、字号、缩放）
-> 2. 深色主题下是否看得清
-> 3. 打印成 PDF 后版面是否可接受
+## 七、风险与回滚
 
 > [!WARNING]
-> 本页若某些图显示为源码块，说明该块渲染失败——这是降级行为，不会让整份文档报废。
+> 迁移期间新旧存储同时写入，任一侧失败都必须中止批次，否则会出现数据不一致。
+
+主要风险与对策：
+
+| 风险 | 影响 | 对策 |
+|---|---|---|
+| 大文件超时 | 批次卡住 | 单文件 30 s 上限，超时进重试队列 |
+| MD5 不一致 | 图片损坏 | 写入后立即校验，失败即回滚该文件 |
+| CDN 缓存旧图 | 用户看到旧内容 | 切换时带版本号刷新 |
+| 映射更新失败 | 读请求 404 | 双写映射，保留旧记录 7 天 |
+
+回滚只需把读流量切回旧域名，旧存储保留 30 天：
+
+```bash
+# 回滚到旧存储（幂等，可重复执行）
+switch_read_traffic --from oss --to legacy --ratio 100
+assert_no_404 --window 5m
+```
+
+## 八、验收清单
+
+- 抽检 1000 张图，MD5 与旧存储一致
+- 三种变体（缩略图 / 水印 / 转码）生成成功率 ≥ 99.9%
+- 灰度 10% 流量 24 小时，P99 延迟不超过基线 + 100 ms
+- 回滚演练一次，耗时 < 5 分钟
+- 旧存储下线后，7 天内无回滚请求
+
+---
+
+以上方案由 md2html 生成，图表、目录、打印版式全部内联，单文件可直接分发给评审人。
