@@ -1,0 +1,12 @@
+# 忽略产物与本地资产
+__pycache__/
+*.pyc
+
+# 生成的 HTML（examples 里只保留 md 源）
+examples/*.html
+*.html
+!examples/.keep
+
+# 第三方 mermaid 资产：按 README 说明自行下载，不进仓库
+mermaid.min.js
+mermaid.min.js.gz
