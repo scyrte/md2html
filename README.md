@@ -81,6 +81,8 @@ flowchart LR
 
 滚动进度条和窄屏下的目录抽屉，灵感来自 [haidang1810 的 md2html](https://github.com/haidang1810/md2html)，代码是自己写的。
 
+如果这个工具帮到你，可以[请我喝咖啡](https://ifdian.net/a/sunbeach)。
+
 ## 协议
 
 MIT。如果这工具帮到你，可以[请我喝咖啡](https://ifdian.net/a/sunbeach)。
