@@ -40,6 +40,18 @@ curl -L https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js \
 
 不下也能用，就是图的位置显示成代码块。
 
+## 更新
+
+装过就不用再 clone 了，在仓库目录里拉一下、再跑一遍安装脚本：
+
+```sh
+git pull && bash install.sh
+```
+
+`install.sh` 是幂等的，重复跑没有副作用。之所以还要再跑一次，是因为主题 CSS 是拷进 `~/.config/md2html/` 的——不跑的话旧样式会留着，换主题就看不到效果。
+
+新版本在 [Releases](https://github.com/scyrte/md2html/releases)。想收通知就在仓库右上 Watch 里只勾 **Releases**，发版会寄到你邮箱；不想加通知也可以订 RSS：`https://github.com/scyrte/md2html/releases.atom`。
+
 ## 用
 
 ```sh
