@@ -15,7 +15,7 @@
 
 from __future__ import annotations
 
-__version__ = "2.3"
+__version__ = "2.4"
 
 
 def _build_id() -> str:
@@ -813,8 +813,8 @@ def extract_mermaid(text: str) -> tuple[str, list[str]]:
     return MERMAID_BLOCK_RE.sub(repl, text), blocks
 
 
-def resolve_mermaid_asset() -> Path:
-    """mermaid 资产查找：$MD2HTML_THEMES -> ~/.config/md2html -> 脚本同级。"""
+def resolve_mermaid_asset() -> Path | None:
+    """mermaid 资产查找：$MD2HTML_THEMES -> ~/.config/md2html -> 脚本同级。找不到返回 None（降级为源码块）。"""
     import os
     cands = [
         (Path(os.environ["MD2HTML_THEMES"]) / "mermaid.min.js") if os.environ.get("MD2HTML_THEMES") else None,
@@ -824,7 +824,7 @@ def resolve_mermaid_asset() -> Path:
     for c in cands:
         if c and c.is_file():
             return c
-    raise SystemExit("找不到 mermaid.min.js（放到 ~/.config/md2html/ 或脚本同级）")
+    return None
 
 
 def render_mermaid_blocks(blocks: list[str]) -> tuple[list, list, list]:
@@ -1004,15 +1004,16 @@ def build(md_text: str, source_name: str, title_override: str | None, kicker: st
     # mermaid：inline=浏览器端渲染（可靠）；ssr=node 预渲染静态 SVG（jsdom 无布局引擎，仅试验）
     if mermaid_blocks:
         ui_css += MERMAID_CSS
-        if mermaid_mode == "inline":
+        asset = resolve_mermaid_asset() if mermaid_mode in ("inline", "raw") else None
+        if mermaid_mode in ("inline", "raw") and asset is None:
+            print("警告：没找到 mermaid.min.js，图按源码块输出（下载方法见 README）", file=sys.stderr)
+        elif mermaid_mode == "inline":
             import base64 as _b64
             import gzip as _gz
-            asset = resolve_mermaid_asset()
             payload = _b64.b64encode(_gz.compress(asset.read_bytes(), 9)).decode("ascii")
             ui_js += (f'<script>window.__MERMAID_GZ__="{payload}";</script>'
                       f"<script>{MERMAID_RUNNER}</script>")
         elif mermaid_mode == "raw":
-            asset = resolve_mermaid_asset()
             ui_js += (f"<script>{asset.read_text(encoding='utf-8')}</script>"
                       f"<script>{MERMAID_RUNNER}</script>")
 
