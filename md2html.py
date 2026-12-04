@@ -15,7 +15,7 @@
 
 from __future__ import annotations
 
-__version__ = "2.4"
+__version__ = "2.5"
 
 
 def _build_id() -> str:
@@ -113,6 +113,7 @@ body {
   line-height: 1.8;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  font-synthesis: none;
 }
 
 .page {
@@ -137,7 +138,7 @@ body {
 .doc-head h1 {
   margin: 0;
   font-size: 1.88em;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.3;
   letter-spacing: 0.005em;
 }
@@ -147,7 +148,7 @@ body {
 
 h2, h3, h4 {
   line-height: 1.4;
-  font-weight: 650;
+  font-weight: 700;
   margin: 2.1em 0 0.7em;
 }
 h2 {
@@ -163,7 +164,7 @@ p { margin: 0.85em 0; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 2px; }
 
-strong { font-weight: 650; }
+strong { font-weight: 700; }
 
 ul, ol { margin: 0.85em 0; padding-left: 1.55em; }
 li { margin: 0.3em 0; }
@@ -211,7 +212,7 @@ th, td {
 }
 th {
   background: var(--soft);
-  font-weight: 650;
+  font-weight: 700;
   white-space: nowrap;
 }
 tbody tr:nth-child(even) { background: var(--row-alt); }
@@ -277,7 +278,7 @@ pre code {
 .toc .toctitle {
   display: block;
   font-size: 0.86em;
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--muted);
   margin-bottom: 0.55em;
@@ -346,7 +347,7 @@ pre code {
   margin: 1.3em 0; padding: 0.85em 1.1em;
   border-left: 3px solid; border-radius: 0 6px 6px 0;
 }
-.markdown-alert-title { margin: 0 0 0.35em; font-weight: 650; font-size: 0.92em; }
+.markdown-alert-title { margin: 0 0 0.35em; font-weight: 700; font-size: 0.92em; }
 .markdown-alert p:last-child { margin-bottom: 0; }
 .markdown-alert-note { border-color: #0969da; background: #ddf4ff; }
 .markdown-alert-tip { border-color: #1a7f37; background: #dafbe1; }
@@ -651,11 +652,11 @@ TYPE_CSS = {
 /* ===== compare ===== */
 .markdown-body table thead th {
   background: var(--page-soft, var(--soft));
-  font-weight: 650;
+  font-weight: 700;
   color: var(--page-fg, var(--fg));
 }
 .markdown-body table td:first-child {
-  font-weight: 650;
+  font-weight: 700;
   background: var(--page-soft, var(--soft));
   width: 28%;
 }
@@ -850,6 +851,16 @@ def render_mermaid_blocks(blocks: list[str]) -> tuple[list, list, list]:
     return data.get("light", []), data.get("dark", []), data.get("errors", [])
 
 
+# 中文排版修正：微软雅黑、苹方等中文字体只有 400/700 两档，声明 600/650 时浏览器会
+# 合成加粗或跳到 700，而拉丁字体（Segoe UI 有 600）走另一档 —— 中英混排时粗细对不上，
+# 视觉上就是正文里凭空冒出一段突兀的黑体。统一拉到 700 + 禁掉合成，两头才一致。
+TYPO_FIX_CSS = """
+/* ===== 中文排版修正 ===== */
+body { font-synthesis: none; }
+strong, b, .markdown-body strong, .doc-body strong { font-weight: 700; }
+th, .markdown-body table th { font-weight: 700; }
+"""
+
 MERMAID_CSS = """
 /* ===== mermaid ===== */
 #mermaid-status {
@@ -858,9 +869,10 @@ MERMAID_CSS = """
   font: 12px/1.5 ui-monospace, monospace;
   background: #fff8c5; color: #4d3800; border-bottom: 1px solid #d4a72c;
 }
-.mermaid-wrap { margin: 1.25em 0; text-align: center; }
+.mermaid-wrap { margin: 1.25em 0; overflow-x: auto; overflow-y: hidden; }
 .mermaid-src-hidden { display: none; }
-.mermaid-fig svg { max-width: 100%; height: auto; }
+.mermaid-fig { width: fit-content; margin: 0 auto; }
+.mermaid-fig svg { max-width: none; height: auto; display: block; }
 .mermaid-err {
   margin: 0.6em 0; padding: 8px 12px; text-align: left; white-space: pre-wrap;
   font: 12px/1.5 ui-monospace, monospace;
@@ -878,6 +890,9 @@ MERMAID_CSS = """
   .mermaid-light { display: block !important; }
   #mermaid-status { display: none !important; }
   .mermaid-fig, .mermaid-wrap { break-inside: avoid; page-break-inside: avoid; }
+  .mermaid-wrap { overflow: visible !important; }
+  .mermaid-fig { width: auto !important; }
+  .mermaid-fig svg { max-width: 100% !important; height: auto !important; }
 }
 """
 
@@ -937,9 +952,9 @@ MERMAID_RUNNER = """
         theme: (mode === 'dark' ? 'dark' : 'default'),
         htmlLabels: false,
         fontFamily: '"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",-apple-system,sans-serif',
-        flowchart: { htmlLabels: false, nodeSpacing: 55, rankSpacing: 65, padding: 12, useMaxWidth: true },
-        sequence: { useMaxWidth: true, wrap: true, width: 180 },
-        state: { useMaxWidth: true, nodeSpacing: 70, rankSpacing: 80 } });
+        flowchart: { htmlLabels: false, nodeSpacing: 35, rankSpacing: 45, padding: 10, useMaxWidth: false },
+        sequence: { useMaxWidth: false, wrap: true, width: 180 },
+        state: { useMaxWidth: false, nodeSpacing: 50, rankSpacing: 60 } });
     } catch (e) { say('mermaid initialize 失败: ' + String(e && e.message || e)); return; }
     for (var i = 0; i < nodes.length; i++) {
       try {
@@ -1024,6 +1039,7 @@ def build(md_text: str, source_name: str, title_override: str | None, kicker: st
     else:
         css = CSS
         body_class = "doc-body"
+    css += TYPO_FIX_CSS
 
     md = markdown.Markdown(
         extensions=["tables", "fenced_code", "codehilite", "toc", "sane_lists", "footnotes"],
